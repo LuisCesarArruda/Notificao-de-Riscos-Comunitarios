@@ -1,0 +1,97 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, uuidOssp(map: "uuid-ossp")]
+}
+
+model User {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  city         String?
+  notifyRadius Int      @default(2000) @map("notify_radius") 
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  occurrences   Occurrence[]
+  confirmations Confirmation[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Category {
+  id    String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  slug  String @unique
+  label String
+  color String 
+  icon  String 
+
+  occurrences Occurrence[]
+
+  @@map("categories")
+}
+
+model Occurrence {
+  id          String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  title       String
+  description String
+  status      OccurrenceStatus @default(PENDING)
+  lat         Float
+  lng         Float
+  
+  authorId    String           @map("author_id") @db.Uuid
+  categoryId  String           @map("category_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at")
+  expiresAt   DateTime         @map("expires_at")
+
+  author        User           @relation(fields: [authorId], references: [id])
+  category      Category       @relation(fields: [categoryId], references: [id])
+  confirmations Confirmation[]
+  notifications Notification[]
+
+  @@map("occurrences")
+}
+
+model Confirmation {
+  id           String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  occurrenceId String           @map("occurrence_id") @db.Uuid
+  userId       String           @map("user_id") @db.Uuid
+  vote         ConfirmationVote
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+
+  @@unique([occurrenceId, userId])
+  @@map("confirmations")
+}
+
+model Notification {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  occurrenceId String   @map("occurrence_id") @db.Uuid
+  sentAt       DateTime @default(now()) @map("sent_at")
+
+  user       User       @relation(fields: [userId], references: [id])
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+enum OccurrenceStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REJECTED
+}
+
+enum ConfirmationVote {
+  CONFIRM
+  CONTEST
+}
